@@ -1,0 +1,55 @@
+name: Windows
+
+on:
+  push:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 빌드 (설치 없이 실행되는 exe 하나)
+        run: >
+          dotnet publish windows/SnowDesk/SnowDesk.csproj -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o out
+
+      # 실제로 실행해 40초 동안 눈을 쌓고 화면을 찍는다. 앱이 죽었으면 실패.
+      - name: 실행 확인
+        shell: pwsh
+        run: |
+          $dir = "$env:APPDATA\SnowDesk"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          '{"FlakesPerSecond":300,"Accumulation":5,"LightTheme":"Christmas"}' | Set-Content "$dir\config.json"
+          $p = Start-Process out\SnowDesk.exe -PassThru
+          Start-Sleep 40
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $op = [System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size, $op)
+          $bmp.Save("screenshot.png")
+          Copy-Item "$dir\log.txt" log.txt -ErrorAction SilentlyContinue
+          if ($p.HasExited) { Get-Content log.txt -ErrorAction SilentlyContinue; throw "SnowDesk가 종료됨 (코드 $($p.ExitCode))" }
+          Get-Content log.txt -ErrorAction SilentlyContinue
+          Stop-Process $p
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnowDesk-windows
+          path: out/SnowDesk.exe
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test
+          path: |
+            screenshot.png
+            log.txt

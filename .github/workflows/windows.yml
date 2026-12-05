@@ -33,8 +33,7 @@ jobs:
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $op = [System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size, $op)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("screenshot.png")
           Copy-Item "$dir\log.txt" log.txt -ErrorAction SilentlyContinue
           if ($p.HasExited) { Get-Content log.txt -ErrorAction SilentlyContinue; throw "SnowDesk가 종료됨 (코드 $($p.ExitCode))" }
